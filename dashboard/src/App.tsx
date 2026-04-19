@@ -50,11 +50,17 @@ export function App() {
 
       <main className="flex-1 overflow-y-auto px-8 py-6">
         <Section title="Online Agents" count={agentStatuses.length}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {agentStatuses.map((s) => (
-              <AgentCard key={s.developer} status={s} />
-            ))}
-          </div>
+          {agentStatuses.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-line-subtle bg-bg-panel/40 px-5 py-10 text-center font-mono text-xs uppercase tracking-widest text-ink-faint">
+              No agents currently online
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              {agentStatuses.map((s) => (
+                <AgentCard key={s.developer} status={s} />
+              ))}
+            </div>
+          )}
         </Section>
 
         <Section title="Ongoing Tasks" count={tasks.length}>

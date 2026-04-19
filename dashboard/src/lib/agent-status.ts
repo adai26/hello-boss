@@ -1,13 +1,17 @@
 import type { DashboardState } from "./sse"
 import type { Task } from "./types"
 
-export type AgentState = "working" | "idle" | "offline"
-
 /**
- * If a developer hasn't produced any OpenCode SSE event in this long,
- * treat them as offline — their TUI has likely been closed. Historical
- * sessions persisted on disk don't count as "online."
+ * Two states only: an agent is either actively working on a committed task,
+ * or simply online and available. Agents we haven't seen any SSE event from
+ * within ONLINE_THRESHOLD_MS are not shown at all.
+ *
+ * We dropped the separate `idle` and `offline` categories because OpenCode
+ * doesn't emit a definitive TUI-detached signal — both used the same
+ * `lastActivity` heuristic, so the distinction was cosmetic and noisy.
  */
+export type AgentState = "working" | "online"
+
 export const ONLINE_THRESHOLD_MS = 30 * 60 * 1000 // 30 minutes
 
 export interface AgentStatus {
@@ -15,29 +19,18 @@ export interface AgentStatus {
   state: AgentState
   /** Active task being worked, if any */
   currentTask: Task | null
-  /** ms since last activity; undefined if never active */
-  idleForMs: number | undefined
-  /** Does the dev have any attributed OpenCode session? */
-  hasSession: boolean
+  /** ms since last activity; always defined for visible agents */
+  idleForMs: number
 }
 
 /**
- * Compute a status row for every known developer.
- * The roster comes from the Director's config, so developers with no
- * session / no task still render as an `offline` card.
+ * Compute status rows for every developer who is currently visible.
+ * Agents with no recent SSE activity are filtered out entirely.
  */
 export function deriveAgentStatuses(
   state: DashboardState,
   now: number = Date.now(),
 ): AgentStatus[] {
-  // Build developer → sessions reverse map
-  const sessionsByDev = new Map<string, string[]>()
-  for (const [sid, dev] of Object.entries(state.sessionToDeveloper)) {
-    const list = sessionsByDev.get(dev) ?? []
-    list.push(sid)
-    sessionsByDev.set(dev, list)
-  }
-
   // Build developer → most recent non-done task
   const currentTaskByDev = new Map<string, Task>()
   for (const t of state.tasks.values()) {
@@ -48,31 +41,22 @@ export function deriveAgentStatuses(
     }
   }
 
-  return state.developers.map((d) => {
-    const current = currentTaskByDev.get(d.name) ?? null
-    const sessions = sessionsByDev.get(d.name) ?? []
+  const result: AgentStatus[] = []
+  for (const d of state.developers) {
     const lastActivityIso = state.lastActivity[d.name]
-    const idleForMs = lastActivityIso ? now - new Date(lastActivityIso).getTime() : undefined
+    if (!lastActivityIso) continue
+    const idleForMs = now - new Date(lastActivityIso).getTime()
+    if (idleForMs >= ONLINE_THRESHOLD_MS) continue
 
-    const recentlyActive = idleForMs !== undefined && idleForMs < ONLINE_THRESHOLD_MS
-
-    let agentState: AgentState
-    if (current) {
-      agentState = "working"
-    } else if (recentlyActive) {
-      agentState = "idle"
-    } else {
-      agentState = "offline"
-    }
-
-    return {
+    const current = currentTaskByDev.get(d.name) ?? null
+    result.push({
       developer: d.name,
-      state: agentState,
+      state: current ? "working" : "online",
       currentTask: current,
       idleForMs,
-      hasSession: sessions.length > 0,
-    }
-  })
+    })
+  }
+  return result
 }
 
 /** Format an ms duration as a compact "30s" / "12m" / "3h" string. */

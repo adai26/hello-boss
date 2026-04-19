@@ -3,7 +3,7 @@
   "mcp": {
     "hello-boss-team": {
       "type": "remote",
-      "url": "http://127.0.0.1:7070/mcp",
+      "url": "http://127.0.0.1:7070/mcp/team",
       "headers": { "X-Developer": "bob" },
       "oauth": false
     }

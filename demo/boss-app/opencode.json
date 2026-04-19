@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "hello-boss-boss": {
+      "type": "remote",
+      "url": "http://127.0.0.1:7070/mcp/boss",
+      "headers": { "X-Developer": "boss" },
+      "oauth": false
+    }
+  }
+}

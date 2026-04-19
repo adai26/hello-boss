@@ -4,12 +4,17 @@ import type { Task, TaskEvent } from "./types.js"
 export class State {
   readonly tasks = new Map<string, Task>()
   readonly events: TaskEvent[] = []
-  // sessionID → developer (populated from OpenCode SSE session.created events)
+  // sessionID → developer (populated from OpenCode SSE — see opencode-ingest.ts)
   readonly sessionToDeveloper = new Map<string, string>()
-  // developer → ISO timestamp of most recent activity (any SSE event
-  // from one of their sessions). Drives the dashboard's idle-time display.
+  // developer → ISO timestamp of most recent activity from any of their sessions
   readonly lastActivity = new Map<string, string>()
+  // sessionID → ISO timestamp of most recent SSE event for that session
+  readonly sessionLastActivity = new Map<string, string>()
   readonly emitter = new EventEmitter()
+
+  touchSessionActivity(sessionID: string): void {
+    this.sessionLastActivity.set(sessionID, new Date().toISOString())
+  }
 
   /**
    * Update activity tracking for a developer. Emits an `activity` event

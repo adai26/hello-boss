@@ -3,6 +3,13 @@ import type { Task } from "./types"
 
 export type AgentState = "working" | "idle" | "offline"
 
+/**
+ * If a developer hasn't produced any OpenCode SSE event in this long,
+ * treat them as offline — their TUI has likely been closed. Historical
+ * sessions persisted on disk don't count as "online."
+ */
+export const ONLINE_THRESHOLD_MS = 30 * 60 * 1000 // 30 minutes
+
 export interface AgentStatus {
   developer: string
   state: AgentState
@@ -47,10 +54,12 @@ export function deriveAgentStatuses(
     const lastActivityIso = state.lastActivity[d.name]
     const idleForMs = lastActivityIso ? now - new Date(lastActivityIso).getTime() : undefined
 
+    const recentlyActive = idleForMs !== undefined && idleForMs < ONLINE_THRESHOLD_MS
+
     let agentState: AgentState
     if (current) {
       agentState = "working"
-    } else if (sessions.length > 0) {
+    } else if (recentlyActive) {
       agentState = "idle"
     } else {
       agentState = "offline"

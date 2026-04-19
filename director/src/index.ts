@@ -1,5 +1,7 @@
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js"
+import { buildBossMcpServer } from "./boss-mcp.js"
 import { loadConfig } from "./config.js"
 import { handleDashboardOptions, handleDashboardSse } from "./dashboard-sse.js"
 import { startOpencodeIngest } from "./opencode-ingest.js"
@@ -14,10 +16,8 @@ async function main() {
   console.log(`[boot] developers: ${config.developers.map((d) => d.name).join(", ")}`)
   console.log(`[boot] opencode  : ${config.opencode.url}`)
 
-  // Subscribe to OpenCode SSE for session→developer attribution + observability.
   startOpencodeIngest(config, state)
 
-  // HTTP server: Team MCP + dashboard SSE + status routes.
   const httpServer = createServer(async (req, res) => {
     const url = req.url ?? "/"
     const method = req.method ?? "GET"
@@ -32,7 +32,8 @@ async function main() {
         sessionToDeveloper: Object.fromEntries(state.sessionToDeveloper),
         recent_events: state.events.slice(-50),
       }
-      res.writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" })
+      res
+        .writeHead(200, { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" })
         .end(JSON.stringify(snapshot, null, 2))
       return
     }
@@ -44,8 +45,17 @@ async function main() {
       handleDashboardSse(req, res, state, config)
       return
     }
-    if (url.startsWith("/mcp")) {
-      await handleMcp(req, res, state)
+    // Boss MCP must be matched BEFORE the more general /mcp/team prefix
+    if (url.startsWith("/mcp/boss")) {
+      const developer = (req.headers["x-developer"] as string | undefined) ?? "boss"
+      console.log(`[mcp/boss] ${method} ${url} (caller=${developer})`)
+      await handleMcpRequest(req, res, buildBossMcpServer(state, config))
+      return
+    }
+    if (url.startsWith("/mcp/team")) {
+      const developer = (req.headers["x-developer"] as string | undefined) ?? undefined
+      console.log(`[mcp/team] ${method} ${url} (developer=${developer ?? "?"})`)
+      await handleMcpRequest(req, res, buildTeamMcpServer(developer, state))
       return
     }
     res.writeHead(404).end("Not Found")
@@ -53,25 +63,23 @@ async function main() {
 
   httpServer.listen(config.director.mcp_port, config.director.hostname, () => {
     const base = `http://${config.director.hostname}:${config.director.mcp_port}`
-    console.log(`[boot] Team MCP        : ${base}/mcp`)
+    console.log(`[boot] Team MCP        : ${base}/mcp/team`)
+    console.log(`[boot] Boss MCP        : ${base}/mcp/boss`)
     console.log(`[boot] Dashboard SSE   : ${base}/dashboard/events`)
     console.log(`[boot] State (JSON)    : ${base}/state`)
   })
 }
 
-async function handleMcp(req: IncomingMessage, res: ServerResponse, state: State): Promise<void> {
-  const developer = (req.headers["x-developer"] as string | undefined) ?? undefined
-
-  console.log(`[mcp] ${req.method} ${req.url} (developer=${developer ?? "?"})`)
-
-  const server = buildTeamMcpServer(developer, state)
+async function handleMcpRequest(
+  req: IncomingMessage,
+  res: ServerResponse,
+  server: McpServer,
+): Promise<void> {
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined })
-
   res.on("close", () => {
     transport.close()
     server.close()
   })
-
   await server.connect(transport)
 
   let body: unknown = undefined

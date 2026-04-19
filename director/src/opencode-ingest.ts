@@ -1,16 +1,37 @@
+import type { Developer, AppConfig } from "./types.js"
 import type { State } from "./state.js"
-import type { AppConfig } from "./types.js"
-import { resolveDeveloper } from "./config.js"
 
 /**
- * Subscribes to OpenCode's /event SSE stream. Phase 1 use:
- *   - On session.created: resolve developer from directory and store mapping.
- *   - Log everything else for visibility.
+ * Subscribes to OpenCode's SSE event streams to maintain the live
+ * session→developer map and per-session activity timestamps.
  *
- * Reconnects with backoff on disconnect.
+ * IMPORTANT: OpenCode's `/event` endpoint is **instance-scoped by directory**.
+ * A single subscription only sees events for one instance — the one matching
+ * the `?directory=` query (or the serve's own cwd as default). To observe
+ * every developer's sessions we must spawn one SSE subscription per
+ * developer directory in parallel.
+ *
+ * Why we don't seed from `GET /session`: see comment block in that endpoint
+ * — OpenCode persists historical sessions on disk forever; seeding pollutes
+ * broadcast targeting with dormant ghost sessions. We only register sessions
+ * we observe live via SSE.
  */
 export function startOpencodeIngest(config: AppConfig, state: State): { stop: () => void } {
-  const url = `${config.opencode.url.replace(/\/$/, "")}/event`
+  const subscriptions = config.developers.map((dev) =>
+    subscribeForDeveloper(config, dev, state),
+  )
+  return {
+    stop() {
+      for (const s of subscriptions) s.stop()
+    },
+  }
+}
+
+interface Subscription {
+  stop: () => void
+}
+
+function subscribeForDeveloper(config: AppConfig, dev: Developer, state: State): Subscription {
   let stopped = false
   let abort: AbortController | undefined
   let backoffMs = 500
@@ -18,24 +39,20 @@ export function startOpencodeIngest(config: AppConfig, state: State): { stop: ()
   async function connect(): Promise<void> {
     if (stopped) return
     abort = new AbortController()
+    const url = `${config.opencode.url.replace(/\/$/, "")}/event?directory=${encodeURIComponent(dev.directory)}`
     try {
-      console.log(`[ingest] connecting to ${url}`)
       const headers: Record<string, string> = { Accept: "text/event-stream" }
       if (config.opencode.password) {
         headers["Authorization"] =
           "Basic " + Buffer.from(`opencode:${config.opencode.password}`).toString("base64")
       }
+      console.log(`[ingest] (${dev.name}) connecting to ${url}`)
       const res = await fetch(url, { headers, signal: abort.signal })
       if (!res.ok || !res.body) {
         throw new Error(`unexpected status ${res.status}`)
       }
-      console.log(`[ingest] connected`)
+      console.log(`[ingest] (${dev.name}) connected`)
       backoffMs = 500
-
-      // Also seed our session→developer map by listing existing sessions
-      seedSessions(config, state).catch((e) =>
-        console.warn(`[ingest] initial session list failed:`, e instanceof Error ? e.message : e),
-      )
 
       const reader = res.body.pipeThrough(new TextDecoderStream()).getReader()
       let buf = ""
@@ -47,13 +64,13 @@ export function startOpencodeIngest(config: AppConfig, state: State): { stop: ()
         while ((idx = buf.indexOf("\n\n")) !== -1) {
           const frame = buf.slice(0, idx)
           buf = buf.slice(idx + 2)
-          handleFrame(frame, config, state)
+          handleFrame(frame, dev, state)
         }
       }
     } catch (e) {
       if (!stopped) {
         const msg = e instanceof Error ? e.message : String(e)
-        console.warn(`[ingest] disconnected (${msg}); retrying in ${backoffMs}ms`)
+        console.warn(`[ingest] (${dev.name}) disconnected (${msg}); retrying in ${backoffMs}ms`)
       }
     } finally {
       abort = undefined
@@ -66,7 +83,6 @@ export function startOpencodeIngest(config: AppConfig, state: State): { stop: ()
   }
 
   void connect()
-
   return {
     stop() {
       stopped = true
@@ -75,7 +91,7 @@ export function startOpencodeIngest(config: AppConfig, state: State): { stop: ()
   }
 }
 
-function handleFrame(frame: string, config: AppConfig, state: State): void {
+function handleFrame(frame: string, dev: Developer, state: State): void {
   const dataLines = frame
     .split("\n")
     .filter((l) => l.startsWith("data: "))
@@ -90,55 +106,37 @@ function handleFrame(frame: string, config: AppConfig, state: State): void {
   }
   if (!event.type) return
 
-  // 1. First, handle session registration so we can attribute later events
+  const props = event.properties ?? {}
+  const info = props["info"] as { id?: string; directory?: string } | undefined
+  const sessionID = (props["sessionID"] as string | undefined) ?? info?.id
+
   if (event.type === "session.created") {
-    const props = event.properties ?? {}
-    const info = props["info"] as { id?: string; directory?: string } | undefined
-    const sessionID =
-      (props["sessionID"] as string | undefined) ?? info?.id
-    const directory = info?.directory
-    if (sessionID && directory) {
-      const developer = resolveDeveloper(directory, config.developers)
-      if (developer) {
-        state.sessionToDeveloper.set(sessionID, developer)
-        state.touchActivity(developer)
-        console.log(`[ingest] session.created ${sessionID.slice(-8)} → ${developer} (${directory})`)
-      } else {
-        console.log(
-          `[ingest] session.created ${sessionID.slice(-8)} → (no developer match for ${directory})`,
-        )
-      }
+    if (sessionID) {
+      registerSession(sessionID, dev.name, state, "session.created")
     }
     return
   }
 
-  // 2. For every other event, if we can resolve a developer from sessionID,
-  //    treat it as activity. This covers message.updated, message.part.*,
-  //    session.status, session.idle, tool events, etc.
-  const sessionID =
-    (event.properties?.["sessionID"] as string | undefined) ??
-    ((event.properties?.["info"] as { id?: string } | undefined)?.id)
-  if (sessionID) {
-    const developer = state.sessionToDeveloper.get(sessionID)
-    if (developer) state.touchActivity(developer)
+  if (!sessionID) return
+
+  // The subscription is already scoped to dev's directory, so any sessionID
+  // that produces events on this stream necessarily belongs to dev.
+  if (!state.sessionToDeveloper.has(sessionID)) {
+    registerSession(sessionID, dev.name, state, "live-event")
   }
+  state.touchSessionActivity(sessionID)
+  state.touchActivity(dev.name)
 }
 
-async function seedSessions(config: AppConfig, state: State): Promise<void> {
-  const url = `${config.opencode.url.replace(/\/$/, "")}/session`
-  const headers: Record<string, string> = {}
-  if (config.opencode.password) {
-    headers["Authorization"] =
-      "Basic " + Buffer.from(`opencode:${config.opencode.password}`).toString("base64")
-  }
-  const res = await fetch(url, { headers })
-  if (!res.ok) return
-  const sessions = (await res.json()) as Array<{ id: string; directory: string }>
-  for (const s of sessions) {
-    const developer = resolveDeveloper(s.directory, config.developers)
-    if (developer) state.sessionToDeveloper.set(s.id, developer)
-  }
-  console.log(
-    `[ingest] seeded ${state.sessionToDeveloper.size} session→developer mapping(s) from existing sessions`,
-  )
+function registerSession(
+  sessionID: string,
+  developer: string,
+  state: State,
+  source: string,
+): void {
+  if (state.sessionToDeveloper.has(sessionID)) return
+  state.sessionToDeveloper.set(sessionID, developer)
+  state.touchSessionActivity(sessionID)
+  state.touchActivity(developer)
+  console.log(`[ingest] (${developer}) ${source} ${sessionID.slice(-8)}`)
 }

@@ -4,37 +4,37 @@ export default {
   theme: {
     extend: {
       colors: {
-        // Control room palette
+        // Warm dark-gray palette, similar to Claude's dark theme
         bg: {
-          base: "#0a0a0f",      // near-black with hint of blue
-          panel: "#13131a",     // cards, sidebars
-          subtle: "#1c1c26",    // input backgrounds, hover
+          base:   "#262624",   // page background — warm dark gray, not black
+          panel:  "#30302e",   // cards
+          subtle: "#3a3937",   // hover / inset
         },
         line: {
-          subtle: "#22222e",
-          strong: "#33333f",
+          subtle: "#3d3c3a",
+          strong: "#4a4946",
         },
         ink: {
-          primary: "#e5e5ea",
-          dim: "#9a9aae",
-          faint: "#5a5a6e",
+          primary: "#f0eee9",  // warm off-white
+          dim:     "#b8b5af",
+          faint:   "#8a8682",
+          ghost:   "#5e5b56",
         },
-        // Status colors with high saturation for the "live" look
         status: {
-          declared: "#00d4ff",  // cyan — just declared
-          active:   "#22dd88",  // bright green — being worked on
-          blocked:  "#ffaa22",  // amber — waiting
-          done:     "#5a5a6e",  // muted gray — finished
-          conflict: "#ff3366",  // hot magenta-red — conflict marker
-          stale:    "#7a5a3a",  // dim amber — stale
+          declared: "#7eb6ff",
+          active:   "#7ed8a3",
+          blocked:  "#f5b86b",
+          done:     "#6e6b67",
+          conflict: "#ff7a8e",
+          stale:    "#9a8a72",
         },
-        // Per-developer accents (deterministic by name in code)
+        // Per-developer accents
         dev: {
-          alice: "#ff7eb6",
-          bob:   "#82aaff",
-          carol: "#c3e88d",
-          dana:  "#ffcb6b",
-          unknown: "#7a7a8c",
+          alice: "#f5a3c7",
+          bob:   "#9bb6ff",
+          carol: "#c5e69d",
+          dana:  "#ffd58a",
+          unknown: "#9a9690",
         },
       },
       fontFamily: {
@@ -42,23 +42,15 @@ export default {
         mono: ["JetBrains Mono", "ui-monospace", "SFMono-Regular", "Menlo", "monospace"],
       },
       boxShadow: {
-        "glow-conflict": "0 0 0 1px #ff3366, 0 0 16px -4px rgba(255,51,102,0.55)",
-        "glow-active":   "0 0 0 1px #22dd88, 0 0 12px -6px rgba(34,221,136,0.5)",
-        "glow-declared": "0 0 0 1px #00d4ff, 0 0 12px -6px rgba(0,212,255,0.45)",
+        "glow-active": "0 0 0 1px rgba(126,216,163,0.35), 0 0 16px -8px rgba(126,216,163,0.4)",
       },
       keyframes: {
-        "fade-in": {
-          "0%": { opacity: "0", transform: "translateY(4px)" },
-          "100%": { opacity: "1", transform: "translateY(0)" },
-        },
-        "pulse-slow": {
-          "0%, 100%": { opacity: "1" },
-          "50%": { opacity: "0.5" },
-        },
+        "fade-in":    { "0%": { opacity: "0", transform: "translateY(4px)" }, "100%": { opacity: "1", transform: "translateY(0)" } },
+        "pulse-slow": { "0%, 100%": { opacity: "1" }, "50%": { opacity: "0.5" } },
       },
       animation: {
-        "fade-in": "fade-in 220ms ease-out both",
-        "pulse-slow": "pulse-slow 2s ease-in-out infinite",
+        "fade-in":    "fade-in 220ms ease-out both",
+        "pulse-slow": "pulse-slow 2.4s ease-in-out infinite",
       },
     },
   },

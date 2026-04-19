@@ -7,33 +7,34 @@ interface Props {
 
 const STATE_DOT: Record<AgentStatus["state"], string> = {
   working: "bg-status-active animate-pulse-slow",
-  online: "bg-status-declared",
+  online:  "bg-status-declared",
 }
 
 const STATE_LABEL: Record<AgentStatus["state"], string> = {
-  working: "WORKING",
-  online: "ONLINE",
+  working: "Working",
+  online:  "Online",
 }
 
 export function AgentCard({ status }: Props) {
+  const isWorking = status.state === "working"
   const subtitle =
-    status.state === "working" && status.currentTask
+    isWorking && status.currentTask
       ? status.currentTask.intent
       : `Available · last active ${compactDuration(status.idleForMs)} ago`
 
   return (
     <div
       className={[
-        "animate-fade-in rounded-2xl border border-line-subtle bg-bg-panel px-5 py-4 transition",
-        status.state === "working" ? "shadow-glow-active" : "",
+        "animate-fade-in rounded-lg border border-line-subtle bg-bg-panel px-5 py-4 transition",
+        isWorking ? "shadow-glow-active" : "",
       ].join(" ")}
     >
       <div className="mb-2 flex items-center justify-between">
-        <div className={`text-xl font-semibold capitalize ${devTextClass(status.developer)}`}>
+        <h3 className={`text-lg font-semibold capitalize tracking-tight ${devTextClass(status.developer)}`}>
           {status.developer}
-        </div>
-        <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest text-ink-faint">
-          <span className={`h-2 w-2 rounded-full ${STATE_DOT[status.state]}`} />
+        </h3>
+        <div className="flex items-center gap-1.5 text-xs text-ink-faint">
+          <span className={`h-1.5 w-1.5 rounded-full ${STATE_DOT[status.state]}`} />
           {STATE_LABEL[status.state]}
         </div>
       </div>

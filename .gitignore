@@ -23,3 +23,7 @@ Thumbs.db
 .env
 .env.local
 .env.*.local
+
+# Screenshots / playwright artifacts (design iteration scratch)
+*.png
+.playwright-mcp/

@@ -23,6 +23,12 @@ For a non-technical product summary in Chinese, see
 (architecture, data models, MCP tool contracts, lessons learned), see
 [`plan.md`](./plan.md).
 
+## Demo
+
+A screen recording of the end-to-end flow — alice and bob detecting a
+semantic conflict, then the boss broadcasting a halt — is checked in at
+[`demo.mov`](./demo.mov).
+
 ---
 
 ## Architecture at a glance

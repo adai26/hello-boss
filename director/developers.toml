@@ -1,0 +1,22 @@
+# Director config: maps each developer to a directory prefix.
+# A session created with --dir <directory> is attributed to the matching developer.
+
+[opencode]
+url = "http://127.0.0.1:4096"
+# password = "..."   # set if OPENCODE_SERVER_PASSWORD is set on the serve
+
+[director]
+mcp_port = 7070
+hostname = "127.0.0.1"
+
+[[developer]]
+name = "alice"
+directory = "/Users/liangjun/Code/hello-boss/demo/alice-app"
+
+[[developer]]
+name = "bob"
+directory = "/Users/liangjun/Code/hello-boss/demo/bob-app"
+
+[[developer]]
+name = "carol"
+directory = "/Users/liangjun/Code/hello-boss/demo/carol-app"
